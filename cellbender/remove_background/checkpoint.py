@@ -130,7 +130,7 @@ def save_random_state(filebase: str) -> List[str]:
     """
     # https://stackoverflow.com/questions/32808686/storing-a-random-state/32809283
 
-    file_dict = {}
+    file_dict: Dict[str, Any] = {}
 
     # Random state information
     if USE_PYRO:
