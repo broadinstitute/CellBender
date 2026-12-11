@@ -7,7 +7,7 @@ ENV DOCKER=true \
 ARG VERSION
 
 RUN apt-get update && apt-get upgrade -y \
- && apt-get install -y --no-install-recommends git curl gnupg \
+ && apt-get install -y --no-install-recommends git curl gnupg procps \
  && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
     | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] \
