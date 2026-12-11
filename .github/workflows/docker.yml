@@ -5,9 +5,17 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
-      version:
-        description: "Git tag to build (e.g. v0.3.3)"
+      cellbender_version:
+        description: "CellBender git ref to pip install into the image (e.g. v0.4.0)"
         required: true
+      dockerfile_ref:
+        description: "Git ref to take docker/Dockerfile from (blank = the branch this workflow is run from)"
+        required: false
+        default: ""
+      image_tag:
+        description: "Optional image tag. If set, push ONLY this tag (no version tag, no latest)"
+        required: false
+        default: ""
 
 jobs:
   docker:
@@ -17,20 +25,54 @@ jobs:
       id-token: write  # required for Workload Identity Federation
 
     steps:
-      - name: Resolve version
-        id: version
+      - name: Resolve version and tags
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.cellbender_version }}
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          IMAGE: us.gcr.io/broad-dsde-methods/cellbender
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "value=${{ inputs.version }}" >> $GITHUB_OUTPUT
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
           else
-            echo "value=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+            version="$REF_NAME"
           fi
 
+          if [ -n "$INPUT_IMAGE_TAG" ]; then
+            if ! [[ "$INPUT_IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+              echo "::error::Invalid docker tag: '$INPUT_IMAGE_TAG'"
+              exit 1
+            fi
+            tags="$IMAGE:$INPUT_IMAGE_TAG"
+          else
+            tags="$IMAGE:$version,$IMAGE:latest"
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      # Only docker/Dockerfile is used from the checkout; CellBender itself is
+      # pip-installed inside the Dockerfile from GitHub at the resolved version.
+      # An empty ref means the event's default: the release tag on release, or
+      # the branch selected in the "Run workflow" dropdown on workflow_dispatch.
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.version.outputs.value }}
-          fetch-depth: 0  # required for setuptools-git-versioning to read tags
+          ref: ${{ inputs.dockerfile_ref }}
+
+      - name: Summarize build
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+          TAGS: ${{ steps.resolve.outputs.tags }}
+        run: |
+          {
+            echo "### Docker build"
+            echo "- Dockerfile from: \`$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)\` @ \`$(git rev-parse --short HEAD)\`"
+            echo "- CellBender version installed: \`$VERSION\`"
+            echo "- Tags pushed: \`$TAGS\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
@@ -54,7 +96,5 @@ jobs:
           file: ./docker/Dockerfile
           push: true
           platforms: linux/amd64
-          build-args: VERSION=${{ steps.version.outputs.value }}
-          tags: |
-            us.gcr.io/broad-dsde-methods/cellbender:${{ steps.version.outputs.value }}
-            us.gcr.io/broad-dsde-methods/cellbender:latest
+          build-args: VERSION=${{ steps.resolve.outputs.version }}
+          tags: ${{ steps.resolve.outputs.tags }}
