@@ -139,7 +139,6 @@ def run_remove_background(args: argparse.Namespace) -> None:
         gc.collect()
 
         if getattr(args, "train_only", False):
-            # run_training flushed the final async checkpoint before returning,
             # so the tarball is complete on disk.  Stop before the posterior.
             logger.info(
                 f"--train-only: training finished and checkpoint written to {args.input_checkpoint_tarball}. "
