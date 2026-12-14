@@ -76,7 +76,7 @@ class CLI(AbstractCLI):
 
         # The naive model has no training stage, so there is no checkpoint to produce.
         if args.train_only and args.model == "naive":
-            raise ValueError("--train-only cannot be used with --model naive: the naive model has no training stage.")
+            raise ValueError("--train-only cannot be used with --model naive: naive model has no training stage.")
 
         # If cuda is requested, make sure it is available.
         if args.use_cuda:
