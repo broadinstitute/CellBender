@@ -79,6 +79,7 @@ def run_remove_background(args: argparse.Namespace) -> None:
                 "estimator",
                 "use_multiprocessing_estimation",
                 "cpu_threads",
+                "train_only",  # stage selector only: must not change the hash between the two jobs
                 # The following settings do not affect the results, and can change when retrying,
                 # so remove them.
                 "epoch_elbo_fail_fraction",
@@ -136,6 +137,15 @@ def run_remove_background(args: argparse.Namespace) -> None:
         # needed. Free them now so that copy is eligible for GC.
         del _sched, _train_loader, _test_loader
         gc.collect()
+
+        if getattr(args, "train_only", False):
+            # run_training flushed the final async checkpoint before returning,
+            # so the tarball is complete on disk.  Stop before the posterior.
+            logger.info(
+                f"--train-only: training finished and checkpoint written to {args.input_checkpoint_tarball}. "
+                "Skipping posterior estimation and output."
+            )
+            return None
 
     try:
         file_dir, file_base = os.path.split(args.output_file)

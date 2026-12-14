@@ -80,6 +80,18 @@ def add_subparser_args(subparsers: argparse._SubParsersAction) -> argparse._SubP
         "CellBender will not check.",
     )
     subparser.add_argument(
+        "--train-only",
+        dest="train_only",
+        action="store_true",
+        help="Run only the training stage (the part that benefits from a GPU), "
+        "write the checkpoint tarball given by --checkpoint, and exit without "
+        "computing the posterior or writing any output matrices. Finish the run "
+        "with a second command using the same arguments plus --checkpoint, e.g. "
+        "on a CPU-only node. If the second command does not use the same "
+        "--cuda setting, add --force-use-checkpoint, since the workflow hash "
+        "includes --cuda.",
+    )
+    subparser.add_argument(
         "--expected-cells",
         nargs=None,
         type=int,
