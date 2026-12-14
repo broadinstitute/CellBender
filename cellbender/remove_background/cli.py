@@ -74,6 +74,10 @@ class CLI(AbstractCLI):
         assert args.training_fraction > 0, "training-fraction must be > 0"
         assert args.training_fraction <= 1.0, "training-fraction must be <= 1"
 
+        # The naive model has no training stage, so there is no checkpoint to produce.
+        if args.train_only and args.model == "naive":
+            raise ValueError("--train-only cannot be used with --model naive: naive model has no training stage.")
+
         # If cuda is requested, make sure it is available.
         if args.use_cuda:
             assert torch.cuda.is_available(), "Trying to use CUDA, but CUDA is not available."
