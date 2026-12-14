@@ -79,7 +79,7 @@ def run_remove_background(args: argparse.Namespace) -> None:
                 "estimator",
                 "use_multiprocessing_estimation",
                 "cpu_threads",
-                "train_only",  # stage selector only: must not change the hash between the two jobs
+                "train_only",
                 # The following settings do not affect the results, and can change when retrying,
                 # so remove them.
                 "epoch_elbo_fail_fraction",
