@@ -89,7 +89,29 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build and push Docker image
+      # Build once and load into the local docker daemon so it can be tested
+      # before anything is pushed.
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          load: true
+          platforms: linux/amd64
+          build-args: VERSION=${{ steps.resolve.outputs.version }}
+          tags: cellbender:test
+
+      # `cellbender --version` imports the full remove-background CLI (torch,
+      # pyro, etc.) before argparse exits, so a broken install fails here.
+      - name: Smoke test image
+        run: |
+          set -euo pipefail
+          installed=$(docker run --rm cellbender:test cellbender --version)
+          echo "cellbender --version: $installed"
+          echo "- \`cellbender --version\` in image: \`$installed\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Re-runs the same build (fully cached) and pushes the tested image.
+      - name: Push Docker image
         uses: docker/build-push-action@v6
         with:
           context: .

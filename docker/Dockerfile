@@ -19,4 +19,4 @@ RUN apt-get update && apt-get upgrade -y \
  && pip install git+https://github.com/broadinstitute/CellBender@${VERSION} \
  && rm -rf ~/.cache/pip
 
-ENTRYPOINT ["/bin/bash"]
+CMD ["/bin/bash"]
