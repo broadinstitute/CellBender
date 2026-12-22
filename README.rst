@@ -46,15 +46,15 @@ Please refer to `the documentation <https://cellbender.readthedocs.io/en/latest/
    (due to an integer overflow) and would often show up as negative entries in the output count matrices. The bug also existed on 
    the master branch until `#347 <https://github.com/broadinstitute/CellBender/pull/347>`_.
 
-   We recommend using v0.3.2 or higher. The codebase has been revitalized and updated in v0.4.0, and we recommend using 
-   that or higher for all new analyses. The algorithm remains the same as in the paper for versions v0.3.0, v0.3.2,
-   and v0.4.0. Completely identical, just codebase updates. Version v0.5.0 will use a very slight tweak in 
-   MKCP estimation to improve compute efficiency and reduce memory usage, but again the algorithm is the same.
+   The algorithm remains the same as in the paper for versions v0.3.0, v0.3.2,
+   and v0.4.0. Completely identical, just codebase updates. Version v0.5.0 uses a very slight tweak in 
+   MKCP estimation to improve compute efficiency and reduce memory usage, but again the algorithm is the same and
+   outputs on benchmarks are the same. We recommend v0.5.0 for all new analyses, especially on large datasets.
 
 Installation and Usage
 ----------------------
 
-As of CellBender v0.4.0, CellBender is compatible with python 3.10+, and can be installed via
+CellBender v0.4.0+ is compatible with python 3.10+, and can be installed via
 
 .. code-block:: console
 
