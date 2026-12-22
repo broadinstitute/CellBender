@@ -11,6 +11,16 @@ edge case bug fixes, speedups, and small new features might bump up the last
 digit of the version number. For example, the difference between 0.2.1 and 0.2.0
 represents this kind of small change.
 
+Version 0.5.0
+-------------
+
+Major software engineering refactor for the parts of the code after GPU training.
+These steps include generation of the posterior and the final noise count estimation.
+These are now handled in a way that minimizes cpu memory requirements,
+hopefully enabling cheaper machines to run CellBender on large datasets. Try less RAM.
+This version does not introduce any changes in the principles of the
+algorithm or the output, but it should be faster and require less cpu RAM.
+
 Version 0.4.0
 -------------
 
@@ -198,3 +208,12 @@ v0.4.0
 
 This appears identical to v0.3.2 and v0.3.0, as the changes were intended to upgrade 
 python and software dependencies.
+
+v0.5.0
+~~~~~~
+
+.. image:: /_static/remove_background/v0.5.0_hgmm.png
+   :width: 750 px
+
+This appears identical to v0.4.0, v0.3.2 and v0.3.0, as the changes were intended to improve
+speed and reduce memory usage.
