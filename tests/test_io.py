@@ -23,6 +23,7 @@ from cellbender.remove_background.data.io import (
     get_matrix_from_dropseq_dge,
     load_data,
     unravel_dict,
+    write_matrix_to_cellranger_h5,
 )
 
 
@@ -239,9 +240,86 @@ def test_load_loom():
     pass
 
 
-@pytest.mark.skip
-def test_write_matrix_to_cellranger_h5():
-    pass
+@pytest.mark.parametrize("cellranger_version", [2, 3])
+def test_write_matrix_to_cellranger_h5_casts_int64_to_int32(tmp_path, cellranger_version):
+    """Integer matrix/data is written as int32 per the 10x specification."""
+    output_file = str(tmp_path / f"out_v{cellranger_version}.h5")
+    counts = sp.csc_matrix(np.array([[0, 5], [12, 0]], dtype=np.int64))
+    barcodes = np.array(["BC1", "BC2"])
+    gene_names = np.array(["G1", "G2"])
+
+    assert write_matrix_to_cellranger_h5(
+        cellranger_version=cellranger_version,
+        output_file=output_file,
+        gene_names=gene_names,
+        barcodes=barcodes,
+        count_matrix=counts,
+    )
+
+    group_name = "matrix_v2" if cellranger_version == 2 else "matrix"
+    with tables.open_file(output_file, "r") as f:
+        data_node = f.get_node(f"/{group_name}/data")
+        assert data_node.dtype == np.int32
+        np.testing.assert_array_equal(data_node[:], np.array([5, 12], dtype=np.int32))
+
+
+def test_write_matrix_to_cellranger_h5_empty_int64(tmp_path):
+    """Empty integer count matrices write matrix/data as int32."""
+    output_file = str(tmp_path / "empty.h5")
+    counts = sp.csc_matrix((2, 2), dtype=np.int64)
+
+    write_matrix_to_cellranger_h5(
+        cellranger_version=3,
+        output_file=output_file,
+        gene_names=np.array(["G1", "G2"]),
+        barcodes=np.array(["BC1", "BC2"]),
+        count_matrix=counts,
+    )
+
+    with tables.open_file(output_file, "r") as f:
+        data_node = f.get_node("/matrix/data")
+        assert data_node.dtype == np.int32
+        assert data_node.shape == (0,)
+
+
+def test_write_matrix_to_cellranger_h5_preserves_float32(tmp_path):
+    """Floating-point count matrices retain their dtype."""
+    output_file = str(tmp_path / "float32.h5")
+    counts = sp.csc_matrix(np.array([[0.0, 1.5], [2.25, 0.0]], dtype=np.float32))
+
+    write_matrix_to_cellranger_h5(
+        cellranger_version=3,
+        output_file=output_file,
+        gene_names=np.array(["G1", "G2"]),
+        barcodes=np.array(["BC1", "BC2"]),
+        count_matrix=counts,
+    )
+
+    with tables.open_file(output_file, "r") as f:
+        data_node = f.get_node("/matrix/data")
+        assert data_node.dtype == np.float32
+        np.testing.assert_allclose(data_node[:], np.array([1.5, 2.25], dtype=np.float32))
+
+
+def test_write_matrix_to_cellranger_h5_keeps_int64_on_overflow(tmp_path, caplog):
+    """Values outside int32 range stay int64 rather than overflowing."""
+    output_file = str(tmp_path / "overflow.h5")
+    big_value = np.iinfo(np.int32).max + 10
+    counts = sp.csc_matrix(np.array([[big_value, 0], [0, 3]], dtype=np.int64))
+
+    write_matrix_to_cellranger_h5(
+        cellranger_version=3,
+        output_file=output_file,
+        gene_names=np.array(["G1", "G2"]),
+        barcodes=np.array(["BC1", "BC2"]),
+        count_matrix=counts,
+    )
+
+    with tables.open_file(output_file, "r") as f:
+        data_node = f.get_node("/matrix/data")
+        assert data_node.dtype == np.int64
+        np.testing.assert_array_equal(data_node[:], np.array([big_value, 3], dtype=np.int64))
+    assert "exceed int32 range" in caplog.text
 
 
 @pytest.mark.skip
