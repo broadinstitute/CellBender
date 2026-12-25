@@ -188,8 +188,27 @@ def write_matrix_to_cellranger_h5(
         f.create_carray(group, "barcodes", obj=barcodes, filters=filter_noshuffle)
 
         # Create arrays to store the count data.
-        f.create_carray(group, "data", obj=count_matrix.data, filters=filters)
-        f.create_carray(group, "indices", obj=count_matrix.indices, filters=filters)
+        # Match 10x spec (int32) for integer counts when values fit without overflow.
+        data = count_matrix.data
+        if np.issubdtype(data.dtype, np.integer):
+            int32_info = np.iinfo(np.int32)
+            if data.size == 0 or (data.min() >= int32_info.min and data.max() <= int32_info.max):
+                data = data.astype(np.int32, copy=False)
+            else:
+                logger.warning(
+                    "Count matrix values exceed int32 range; writing matrix/data as %s to avoid overflow.",
+                    data.dtype,
+                )
+        if data.size == 0:
+            f.create_earray(group, "data", tables.Atom.from_dtype(data.dtype), shape=(0,), filters=filters)
+        else:
+            f.create_carray(group, "data", obj=data, filters=filters)
+        if count_matrix.indices.size == 0:
+            f.create_earray(
+                group, "indices", tables.Atom.from_dtype(count_matrix.indices.dtype), shape=(0,), filters=filters
+            )
+        else:
+            f.create_carray(group, "indices", obj=count_matrix.indices, filters=filters)
         f.create_carray(group, "indptr", obj=count_matrix.indptr, filters=filters)
         f.create_carray(
             group, "shape", atom=tables.Int32Atom(), obj=np.array(count_matrix.shape, dtype=np.int32), filters=filters
