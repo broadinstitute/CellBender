@@ -119,7 +119,7 @@ class EncodeZ(FullyConnectedNetwork):
         loc = self.loc_out(hidden)
         scale = torch.exp(self.sig_out(hidden))
 
-        return {"loc": loc.squeeze(), "scale": scale.squeeze()}
+        return {"loc": loc, "scale": scale}
 
 
 class EncodeNonZLatents(nn.Module):
@@ -294,16 +294,16 @@ class EncodeNonZLatents(nn.Module):
         # Do the forward pass for p
         x_ = self.softplus(self.batchnorm1(self.layer1(add_extra_features(x_in, p_extra_features))))
         x_ = self.softplus(self.batchnorm2(self.layer2(add_extra_features(x_, p_extra_features))))
-        p_out = self.layer3(add_extra_features(x_, p_extra_features)).squeeze()
+        p_out = self.layer3(add_extra_features(x_, p_extra_features)).squeeze(-1)
 
         # Do the forward pass for epsilon
-        eps_out = self.eps_network(add_extra_features(x_in, eps_extra_features)).squeeze()
+        eps_out = self.eps_network(add_extra_features(x_in, eps_extra_features)).squeeze(-1)
 
         if self.offset is None:
             self.offset = dict()
 
             # Heuristic for initialization of logit_cell_probability.
-            cells = (log_sum > self.log_count_crossover).squeeze()
+            cells = (log_sum > self.log_count_crossover).squeeze(-1)
             assert cells.sum() > 4, "Fewer than 4 cells passed to encoder minibatch"
             self.offset["logit_p"] = p_out.mean().item()
 
@@ -311,18 +311,18 @@ class EncodeNonZLatents(nn.Module):
             self.offset["epsilon"] = eps_out[cells].mean().item()
 
         p_y_logit = (p_out - self.offset["logit_p"]) + (
-            (log_sum.squeeze() - self.log_count_crossover).abs().pow(0.5)
-            * torch.sign(log_sum.squeeze() - self.log_count_crossover)
+            (log_sum.squeeze(-1) - self.log_count_crossover).abs().pow(0.5)
+            * torch.sign(log_sum.squeeze(-1) - self.log_count_crossover)
             * 10.0
         )
 
         # Enforce high cell prob for known cells
         beta = 50.0  # like a temperature for the sigmoid's sharpness
-        alpha = (beta * (log_sum - self.prior_log_cell_counts)).sigmoid().squeeze()
+        alpha = (beta * (log_sum - self.prior_log_cell_counts)).sigmoid().squeeze(-1)
         p_y_logit = (1.0 - alpha) * p_y_logit + alpha * consts.REG_LOGIT_MEAN
 
         # Enforce low cell prob for known empties
-        alpha_empty = (beta * (log_sum - self.empty_log_count_threshold)).sigmoid().squeeze()
+        alpha_empty = (beta * (log_sum - self.empty_log_count_threshold)).sigmoid().squeeze(-1)
         p_y_logit = alpha_empty * p_y_logit + (1.0 - alpha_empty) * (-1 * consts.REG_LOGIT_MEAN)
 
         # Constrain epsilon in (0.5, 2.5) with eps_out 0 mapping to epsilon 1
@@ -333,7 +333,8 @@ class EncodeNonZLatents(nn.Module):
 
         d_loc = (
             self.softplus(
-                (self.softplus(counts.squeeze() / (epsilon + 1e-2) - d_empty) + 1e-10).log() - self.log_count_crossover
+                (self.softplus(counts.squeeze(-1) / (epsilon + 1e-2) - d_empty) + 1e-10).log()
+                - self.log_count_crossover
             )
             + self.log_count_crossover
         )
