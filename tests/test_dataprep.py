@@ -128,6 +128,27 @@ def test_train_loader_analytical_length_matches_iteration(matrices):
     assert reported_len == actual_len
 
 
+@pytest.mark.parametrize(
+    "use_cuda", [False, pytest.param(True, marks=pytest.mark.skipif(not USE_CUDA, reason="no GPU"))]
+)
+def test_train_loader_batches_are_rows_of_the_matrices(matrices, use_cuda):
+    loader = _make_loader(
+        cell_backend=InMemoryBackend(matrices[0]),
+        empty_backend=InMemoryBackend(matrices[1]),
+        cell_batch_size=24,
+        n_empty_per_batch=8,
+        generator=torch.Generator().manual_seed(3),
+        shuffle=True,
+        use_cuda=use_cuda,
+    )
+    batches = list(loader)
+    loader._sampler._gen.manual_seed(3)  # to draw the same indices again
+    all_rows = sp.vstack(matrices).toarray()
+    for batch, indices in zip(batches, loader._sampler, strict=True):
+        assert batch.device.type == loader.device
+        assert np.array_equal(batch.cpu().numpy(), all_rows[indices])
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Checkpoint determinism
 # ──────────────────────────────────────────────────────────────────────────────
