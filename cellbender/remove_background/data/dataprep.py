@@ -47,7 +47,8 @@ class _SCRNADataset(torch.utils.data.Dataset):
     """PyTorch Dataset wrapping two matrix backends (cells and empties).
 
     Indices 0..n_cells-1 address the cell backend; n_cells.. address the
-    empty-drop backend.  __getitem__ returns a dense float32 row tensor.
+    empty-drop backend.  __getitems__ fetches the rows of a whole minibatch, with
+    its cells first, which is much faster than fetching them one by one.
     """
 
     def __init__(self, cell_backend, empty_backend=None) -> None:
@@ -63,12 +64,23 @@ class _SCRNADataset(torch.utils.data.Dataset):
     def shape(self) -> Tuple[int, int]:
         return (len(self), self._cell.shape[1])
 
-    def __getitem__(self, idx: int) -> torch.Tensor:
-        if idx < self.n_cells:
-            row = self._cell[np.array([idx])]
-        else:
-            row = self._empty[np.array([idx - self.n_cells])]
-        return torch.from_numpy(np.asarray(row.todense(), dtype=np.float32).squeeze(0))
+    def __getitems__(self, indices: List[int]) -> sp.csr_matrix:
+        inds = np.asarray(indices)
+        rows = self._cell[inds[inds < self.n_cells]]
+        if self._empty is not None:
+            rows = sp.vstack([rows, self._empty[inds[inds >= self.n_cells] - self.n_cells]], format="csr")
+        return rows
+
+
+def _collate_nonzeros(rows: sp.csr_matrix) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Tuple[int, int]]:
+    """Return the row, column and value of each nonzero count, and the shape of the minibatch."""
+    nonzeros = rows.tocoo()
+    return (
+        torch.from_numpy(nonzeros.row),
+        torch.from_numpy(nonzeros.col),
+        torch.from_numpy(nonzeros.data.astype(np.float32)),
+        rows.shape,
+    )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -219,7 +231,7 @@ class DataLoader:
         self.batch_size = batch_size
         self.fraction_empties = fraction_empties
         self._device = "cuda" if use_cuda else "cpu"
-        self._inner_iter: Optional[Iterator[torch.Tensor]] = None
+        self._inner_iter: Optional[Iterator] = None
         self._length: Optional[int] = None
 
     @property
@@ -245,12 +257,14 @@ class DataLoader:
         return self
 
     def __next__(self) -> torch.Tensor:
+        """Return the next minibatch as a dense tensor, which is filled on the training device."""
         if self._inner_iter is None:
             self._inner_iter = iter(self._torch_loader)
-        try:
-            return next(self._inner_iter)
-        except StopIteration:
-            raise
+        *nonzeros, shape = next(self._inner_iter)
+        row, column, value = (t.to(self.device, non_blocking=True) for t in nonzeros)
+        x = torch.zeros(*shape, device=self.device)
+        x[row, column] = value
+        return x
 
     def __len__(self) -> int:
         if self._length is None:
@@ -332,6 +346,7 @@ def _make_loader(
     torch_loader = torch.utils.data.DataLoader(
         dataset,
         batch_sampler=sampler,
+        collate_fn=_collate_nonzeros,
         num_workers=num_workers,
         pin_memory=use_cuda,
     )
@@ -456,6 +471,7 @@ def make_simple_dataloader(
         batch_size=batch_size,
         shuffle=shuffle,
         drop_last=False,
+        collate_fn=_collate_nonzeros,
         num_workers=0,
         pin_memory=use_cuda,
     )
